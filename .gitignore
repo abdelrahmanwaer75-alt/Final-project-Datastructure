@@ -1,3 +1,7 @@
 .build/
 lib/*.jar
 .datastructure-db-password.xml
+out/
+*.class
+**/.idea/
+*.iml
