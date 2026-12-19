@@ -8,10 +8,13 @@ The system provides a simple way to manage PowerBank stations, inventory, reserv
 
 It demonstrates the practical implementation of fundamental Data Structures and Algorithms using Java, including:
 
-- Binary Search Tree (BST)
-- Queue
-- Linked List
-- Insertion Sort
+- Binary Search Tree (BST), including recursive insert/search, BFS, DFS and statistics
+- Queue (reservation queue, global waiting queue, linked FIFO queue)
+- Stack (array-based and linked)
+- Hash Table (separate chaining and linear probing, with rehashing)
+- Heap (array-based max-heap and a comparator-driven priority heap)
+- Linked List (active rentals, rental history, status history)
+- Sorting: insertion, selection, bubble, merge, quick and heap sort
 
 The main goal is to organize the rental process efficiently while applying Data Structures concepts to a real-world problem.
 
@@ -146,7 +149,10 @@ They provide dynamic storage for records.
 
 Insertion Sort is used to organize project records.
 
-It is applied to sorting operations such as PowerBanks, stations, reservations, and rentals.
+It is applied to sorting operations such as PowerBanks, stations, reservations, and rentals. It is
+stable, in place, and O(n) on data that is already nearly sorted, which is the shape of most of the
+arrays this project sorts; its quadratic worst case is bounded here because the lists are bounded and
+small.
 
 **Time Complexity:**
 
@@ -157,6 +163,27 @@ It is applied to sorting operations such as PowerBanks, stations, reservations, 
 | Worst Case | O(n²) |
 
 ---
+
+
+### 5. Stack (Lab 4)
+
+`ArrayStack` and `LinkedStack` are the two forms the lab builds: an array with a `top` index that
+starts at -1, and a linked list whose first node is the top. push, pop, peek and isEmpty are O(1).
+
+### 6. Hash Table (Lecture 06)
+
+`HashTable` resolves collisions by separate chaining: each bucket is a linked list, the load factor
+is entries / buckets, and past 0.75 the table doubles its bucket array and reinserts every entry.
+`LinearProbingHashTable` is the open-addressing form: it probes the next slot, wraps around, and
+marks removed slots with tombstones so a search does not stop early. Both are O(1) average for put,
+get and remove, and neither keeps order.
+
+### 7. Heap (Lecture 07, Lab 08)
+
+`Heap` is the array-based max-heap: the array is the tree, `parent(i) = (i-1)/2`, insert bubbles up,
+delete takes the root and sinks the last element, `buildHeap` is O(n), and `heapSort` sorts in place.
+`PriorityHeap` is the same structure driven by a comparator, so the project can ask for "the stations
+with the fewest free units" or "the ticket that has waited longest" without a second implementation.
 
 ## System Workflow
 
@@ -195,3 +222,42 @@ Complete Rental
    |
    v
 Save Rental History
+---
+
+## Where the structures are used in the application
+
+The same classes answer live HTTP requests in the Spring Boot backend, not only the console and GUI:
+
+| Feature | Service | Structures |
+|---|---|---|
+| Reserve a power bank | `ReservationService.reserve` | `PowerBankBST`, `ReservationQueue` |
+| My open holds | `ReservationService.activeHolds` | `ReservationQueue` |
+| Waiting list join and promotion | `WaitingListService` | `GlobalWaitingQueue`, `PowerBankBST` |
+| Start a rental | `RentalService.start` | `ActiveRentalList` |
+| Active rentals | `RentalService.active` | `ActiveRentalList` |
+| Rental history | `RentalService.history` | `ActiveRentalList`, `RentalHistoryList`, insertion sort |
+| Stations page and admin station list | `StationService` -> `StationRanking` | insertion sort |
+| Admin power-bank audit trail | `PowerBankStatusHistoryService` | `StatusHistoryList` |
+| Admin return inspection queue | `ReturnReviewService.queue` | `LinkedQueue` (FIFO), `HashTable` (images per return) |
+| Stations page and admin station list | `StationService`, `AdminStationService` | `HashTable` (stock per station) |
+| Admin dashboard "stations needing attention" | `AdminController.overview` | `PriorityHeap` |
+| Customer rental history (newest first) | `RentalService.history` | `ArrayStack` (LIFO), merge sort |
+
+## Testing
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run-tests.ps1
+```
+
+The suite is `tests/PowerBankDataStructureTests.java`: 30 dependency-free cases covering the BST,
+both queues, the three linked lists, every sorting algorithm, the hash tables, the heap, the stacks and queues, and the full rental lifecycle. It needs
+only a JDK 17+; there is no JUnit and no build tool. The expected results, the actual output and the
+traces are in `TESTING_AND_TRACES.md`.
+
+## Running
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run-console.ps1   # console program
+powershell -ExecutionPolicy Bypass -File .\run-gui.ps1       # desktop GUI (bonus)
+powershell -ExecutionPolicy Bypass -File .\run-tests.ps1     # test suite
+```

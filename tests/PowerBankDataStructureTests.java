@@ -1,6 +1,13 @@
 package datastructure.tests;
 
 import datastructure.bst.PowerBankBST;
+import datastructure.hashtable.HashTable;
+import datastructure.hashtable.LinearProbingHashTable;
+import datastructure.heap.Heap;
+import datastructure.heap.PriorityHeap;
+import datastructure.queue.LinkedQueue;
+import datastructure.stack.ArrayStack;
+import datastructure.stack.LinkedStack;
 import datastructure.linkedlist.*;
 import datastructure.models.*;
 import datastructure.queue.*;
@@ -29,10 +36,22 @@ public final class PowerBankDataStructureTests {
         sortStations();
         sortReservations();
         sortRentals();
+        mergeSortLargeRentalHistory();
+        mergeSortStabilityAndInvalidDates();
         rentalLifecycle();
         automaticWaitingAssignment();
         invalidRentalOperations();
-        System.out.println("\\nTEST SUMMARY: " + passed + " passed, " + failed + " failed.");
+        bstRecursiveAndStatistics();
+        bstTraversalsAndRange();
+        stackBehaviour();
+        queueBehaviour();
+        hashTableChainingAndRehash();
+        linearProbingTable();
+        heapInsertDeleteAndSort();
+        priorityHeapTopK();
+        sortingAlgorithms();
+        System.out.println();
+        System.out.println("TEST SUMMARY: " + passed + " passed, " + failed + " failed.");
         if (failed != 0) throw new AssertionError("Regression test failure(s): " + failed);
     }
 
@@ -142,7 +161,27 @@ public final class PowerBankDataStructureTests {
         RentalRecord[] a={completed(1,101,"2026-05-03 10:00:00"),
             completed(2,102,"2026-05-01 10:00:00"),completed(3,103,"2026-05-02 10:00:00")};
         Sorting.sortRentalsByStartDate(a);
-        check("Insertion sort rentals oldest first",a[0].getId()==2 && a[1].getId()==3 && a[2].getId()==1);
+        check("Sort rentals oldest first",a[0].getId()==2 && a[1].getId()==3 && a[2].getId()==1);
+    }
+    private static void mergeSortLargeRentalHistory() {
+        RentalRecord[] a=new RentalRecord[12];
+        long[] days={9,3,12,1,7,5,11,2,10,4,8,6};
+        for(int i=0;i<days.length;i++) a[i]=completed(i+1,101+i,String.format("2026-06-%02d 10:00:00",days[i]));
+        Sorting.sortRentalsByDate(a);
+        boolean ordered=true;
+        for(int i=1;i<a.length;i++)
+            if(a[i-1].getStartTime().compareTo(a[i].getStartTime())>0) ordered=false;
+        check("Sort orders a 12-record rental history by start date",ordered
+            && a[0].getStartTime().startsWith("2026-06-01") && a[11].getStartTime().startsWith("2026-06-12"));
+    }
+    private static void mergeSortStabilityAndInvalidDates() {
+        RentalRecord first=completed(1,101,"2026-07-02 10:00:00");
+        RentalRecord second=completed(2,102,"2026-07-02 10:00:00");
+        RentalRecord bad=completed(3,103,"not-a-date");
+        RentalRecord[] a={bad,first,completed(4,104,"2026-07-01 10:00:00"),second};
+        Sorting.sortRentalsByDate(a);
+        check("Sort keeps equal dates stable and pushes invalid dates last",a[0].getId()==4
+            && a[1]==first && a[2]==second && a[3]==bad);
     }
     private static void rentalLifecycle() {
         PowerBankService s=new PowerBankService(false);
@@ -171,6 +210,105 @@ public final class PowerBankDataStructureTests {
         boolean ok=!s.reservePowerBank(0,1) && s.reservePowerBank(10,1)
             && !s.startRental(11,701) && !s.returnPowerBank(10,701,999);
         check("Service rejects invalid customer, wrong owner and invalid return station",ok);
+    }
+
+    private static void bstRecursiveAndStatistics() {
+        PowerBankBST t=new PowerBankBST();
+        for(long id:new long[]{50,30,70,20,40,60,80}) t.insertRecursive(bank(id,1));
+        check("BST recursive insert/search, min, max, height, leaves, sum",
+            !t.insertRecursive(bank(50,1)) && t.containsRecursive(60) && !t.containsRecursive(99)
+            && t.minimum().getId()==20 && t.maximum().getId()==80
+            && t.height()==2 && t.countLeaves()==4 && t.sumOfIds()==350);
+    }
+    private static void bstTraversalsAndRange() {
+        PowerBankBST t=new PowerBankBST();
+        for(long id:new long[]{50,30,70,20,40,60,80}) t.insert(bank(id,1));
+        StringBuilder bfs=new StringBuilder();
+        for(PowerBank b:t.breadthFirst()) bfs.append(b.getId()).append(',');
+        StringBuilder pre=new StringBuilder();
+        for(PowerBank b:t.preOrder()) pre.append(b.getId()).append(',');
+        StringBuilder post=new StringBuilder();
+        for(PowerBank b:t.postOrder()) post.append(b.getId()).append(',');
+        PowerBank[] range=t.rangeQuery(30,70);
+        check("BST breadth-first, pre-order, post-order and range query",
+            bfs.toString().equals("50,30,70,20,40,60,80,")
+            && pre.toString().equals("50,30,20,40,70,60,80,")
+            && post.toString().equals("20,40,30,60,80,70,50,")
+            && range.length==5 && range[0].getId()==30 && range[4].getId()==70);
+    }
+    private static void stackBehaviour() {
+        ArrayStack<Integer> array=new ArrayStack<>(3);
+        array.push(2); array.push(3); array.push(7);
+        boolean full=false;
+        try { array.push(9); } catch(IllegalStateException expected){ full=true; }
+        int firstPop=array.pop(), secondPop=array.pop();
+        LinkedStack<String> linked=new LinkedStack<>();
+        linked.push("a"); linked.push("b");
+        check("ArrayStack LIFO and full guard, LinkedStack LIFO",
+            full && firstPop==7 && secondPop==3 && array.size()==1
+            && "b".equals(linked.pop()) && "a".equals(linked.peek()) && linked.size()==1);
+    }
+    private static void queueBehaviour() {
+        LinkedQueue<Integer> q=new LinkedQueue<>();
+        q.enqueue(1); q.enqueue(2); q.enqueue(3);
+        int a=q.dequeue(), b=q.dequeue();
+        boolean empty=false;
+        try { q.dequeue(); q.dequeue(); } catch(java.util.NoSuchElementException expected){ empty=true; }
+        check("LinkedQueue FIFO and empty guard", a==1 && b==2 && empty);
+    }
+    private static void hashTableChainingAndRehash() {
+        HashTable<String,Integer> table=new HashTable<>(4,0.75);
+        for(int i=0;i<20;i++) table.put("k"+i,i);
+        boolean consistent=true;
+        for(int i=0;i<20;i++) if(table.get("k"+i)!=i) consistent=false;
+        table.remove("k5");
+        check("HashTable chaining, rehash past 0.75 and removal",
+            consistent && table.size()==19 && table.get("k5")==null
+            && table.rehashes()>0 && table.bucketCount()>4);
+    }
+    private static void linearProbingTable() {
+        LinearProbingHashTable<Integer,String> table=new LinearProbingHashTable<>(8);
+        for(int i=0;i<6;i++) table.put(i,"v"+i);
+        table.remove(2);
+        table.put(9,"v9");
+        check("LinearProbingHashTable collision, tombstone and reuse",
+            "v1".equals(table.get(1)) && table.get(2)==null && "v9".equals(table.get(9)) && table.size()==6);
+    }
+    private static void heapInsertDeleteAndSort() {
+        Heap heap=new Heap();
+        for(int v:new int[]{35,20,45,10,30,40,25}) heap.insert(v);
+        int max=heap.delete();
+        int[] sorted=Heap.heapSort(new int[]{35,20,45,10,30,40,25});
+        check("Heap max at root, delete returns maximum, heap sort ascending",
+            max==45 && heap.peek()==40 && sorted[0]==10 && sorted[6]==45 && sorted.length==7);
+    }
+    private static void priorityHeapTopK() {
+        PriorityHeap<Station> heap=new PriorityHeap<>(
+            java.util.Comparator.comparingInt(Station::getAvailablePowerBanks));
+        heap.insert(station(1,2)); heap.insert(station(2,7)); heap.insert(station(3,4));
+        Object[] top=heap.top(2);
+        check("PriorityHeap returns the two best stations", top.length==2
+            && ((Station) top[0]).getId()==2 && ((Station) top[1]).getId()==3);
+    }
+    private static void sortingAlgorithms() {
+        int[] base={35,20,45,10,30,40,25};
+        int[] selection=base.clone(); Sorting.selectionSort(selection);
+        int[] bubble=base.clone(); Sorting.bubbleSort(bubble);
+        int[] merge=base.clone(); Sorting.mergeSort(merge);
+        int[] quick=base.clone(); Sorting.quickSort(quick);
+        int[] heap=base.clone(); Sorting.heapSort(heap);
+        int[] insertion=base.clone(); Sorting.insertionSort(insertion);
+        String expected="10,20,25,30,35,40,45";
+        check("Selection, bubble, merge, quick, heap and insertion sort agree",
+            ints(selection).equals(expected) && ints(bubble).equals(expected)
+            && ints(merge).equals(expected) && ints(quick).equals(expected)
+            && ints(heap).equals(expected) && ints(insertion).equals(expected));
+    }
+
+    private static String ints(int[] values){
+        StringBuilder b=new StringBuilder();
+        for(int v:values){ if(b.length()>0) b.append(','); b.append(v); }
+        return b.toString();
     }
 
     private static PowerBank bank(long id,long station){return new PowerBank(id,"AVAILABLE",station);}

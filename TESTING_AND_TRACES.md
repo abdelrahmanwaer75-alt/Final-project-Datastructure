@@ -27,12 +27,60 @@ The script compiles all Java source files and runs `datastructure.tests.PowerBan
 | SORT-02 | Station sort | Availability 2,7,4 | 7,4,2 descending |
 | SORT-03 | Reservation sort | Dates Apr 3, Apr 1, Apr 2 | Apr 1, Apr 2, Apr 3 |
 | SORT-04 | Rental sort | Dates May 3, May 1, May 2 | May 1, May 2, May 3 |
+| SORT-05 | Sort, scale | 12 rentals in scrambled date order | Strictly ascending by start date |
+| SORT-06 | Sort, stability | Two equal dates and one invalid date | Equal dates keep arrival order, invalid date last |
 | INT-01 | Rental lifecycle | Add station/bank; reserve; start; return; approve | AVAILABLE → RESERVED → RENTED → RETURNED_PENDING_REVIEW → AVAILABLE; active list empty; history +1 |
 | INT-02 | Automatic assignment | Customer waits at empty station; add available bank | Waiting request fulfilled and reservation assigned to that customer and bank |
 | INT-03 | Invalid operations | Invalid customer, wrong renter, nonexistent return station | Operations rejected |
+| BST-04 | Recursive forms and statistics | Recursive insert and search, minimum, maximum, height, leaf count, sum of ids | Duplicate rejected, min 20, max 80, height 2, 4 leaves, sum 350 |
+| BST-05 | Traversals and range | Breadth-first, pre-order, post-order, range query 30..70 on the same tree | BFS 50,30,70,20,40,60,80; range returns 5 ids in order |
+| ST-01 | Stacks | Push past capacity on an array stack, pop a linked stack | Full stack refused, LIFO order 7 then 3 |
+| LQ-01 | Linked queue | Enqueue 1,2,3, dequeue all, then dequeue an empty queue | FIFO 1,2, then the empty case is refused |
+| HT-01 | Hash table, chaining | Insert 20 keys into 4 buckets, remove one | Every key found, size 19, at least one rehash, bucket count grew |
+| HT-02 | Hash table, linear probing | Insert 6 keys, remove one, insert another | Tombstone skipped, removed key absent, new key found |
+| HP-01 | Heap | Insert 7 values, delete the root, heap sort the same values | Root 45, next 40, sorted 10..45 |
+| HP-02 | Priority heap | Three stations, take the best two | Station 2 then station 3 |
+| SORT-07 | All six sorts | Same 7 values through selection, bubble, merge, quick, heap, insertion | All six produce 10,20,25,30,35,40,45 |
 
 ## Actual results
-The test program prints one `[PASS]` or `[FAIL]` line per case and a final summary. Record the actual output from a local run or CI run here before submission. Do not state that tests passed unless the test runner completed successfully.
+
+Compiled with JDK 21 (javac 21.0.13.1) and run on 19 December 2026 with
+`java datastructure.tests.PowerBankDataStructureTests`. Output, verbatim:
+
+```text
+[PASS] BST insert/search/duplicate/missing
+[PASS] BST delete leaf, one-child and two-child nodes
+[PASS] BST update key and in-order traversal
+[PASS] ReservationQueue FIFO
+[PASS] ReservationQueue remove middle/rear and maintain rear
+[PASS] ReservationQueue resets and can be reused
+[PASS] GlobalWaitingQueue selects oldest eligible station request
+[PASS] GlobalWaitingQueue cancel head/tail and preserve queue links
+[PASS] ActiveRentalList delete head/middle/tail and reuse
+[PASS] ActiveRentalList rejects duplicate active PowerBank
+[PASS] RentalHistoryList append/search/duplicate
+[PASS] StatusHistoryList chronological insertion/latest search
+[PASS] Insertion sort PowerBanks ascending
+[PASS] Insertion sort stations by availability descending
+[PASS] Insertion sort reservations oldest first
+[PASS] Sort rentals oldest first
+[PASS] Sort orders a 12-record rental history by start date
+[PASS] Sort keeps equal dates stable and pushes invalid dates last
+[PASS] Full rental lifecycle reserve/start/return/inspection
+[PASS] Automatic assignment when a PowerBank becomes available
+[PASS] Service rejects invalid customer, wrong owner and invalid return station
+[PASS] BST recursive insert/search, min, max, height, leaves, sum
+[PASS] BST breadth-first, pre-order, post-order and range query
+[PASS] ArrayStack LIFO and full guard, LinkedStack LIFO
+[PASS] LinkedQueue FIFO and empty guard
+[PASS] HashTable chaining, rehash past 0.75 and removal
+[PASS] LinearProbingHashTable collision, tombstone and reuse
+[PASS] Heap max at root, delete returns maximum, heap sort ascending
+[PASS] PriorityHeap returns the two best stations
+[PASS] Selection, bubble, merge, quick, heap and insertion sort agree
+
+TEST SUMMARY: 30 passed, 0 failed.
+```
 
 ## Representative traces
 
@@ -107,3 +155,43 @@ Expected: waiting queue empty; reservation belongs to customer 88 and B601; B601
 
 ## Scope and limitations
 These are deterministic tests of in-memory structures and service workflows. They do not establish MySQL concurrency correctness, GUI behavior, load capacity, security or complete live-database integration.
+
+### Trace E - Insertion sort on a 12-record rental history
+
+Input start dates: 09, 03, 12, 01, 07, 05, 11, 02, 10, 04, 08, 06.
+
+The algorithm keeps a sorted prefix and inserts each new element into it, shifting larger elements one
+place to the right.
+
+| Step | Key inserted | Sorted prefix after the insertion |
+|---|---|---|
+| 1 | 09 | 09 |
+| 2 | 03 | 03, 09 |
+| 3 | 12 | 03, 09, 12 |
+| 4 | 01 | 01, 03, 09, 12 |
+| 5 | 07 | 01, 03, 07, 09, 12 |
+| 6 | 05 | 01, 03, 05, 07, 09, 12 |
+| 7 | 11 | 01, 03, 05, 07, 09, 11, 12 |
+| 8 | 02 | 01, 02, 03, 05, 07, 09, 11, 12 |
+| 9 | 10 | 01, 02, 03, 05, 07, 09, 10, 11, 12 |
+| 10 | 04 | 01, 02, 03, 04, 05, 07, 09, 10, 11, 12 |
+| 11 | 08 | 01, 02, 03, 04, 05, 07, 08, 09, 10, 11, 12 |
+| 12 | 06 | 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12 |
+
+The comparisons are stable (a key stops shifting at the first element that is not strictly greater), so
+two records with the same start date keep the order they arrived in, and a record whose date cannot be
+parsed stays at the end.
+
+### Trace F - Full rental lifecycle
+
+1. `addStation(1)`, `addPowerBank(501,1)`: 501 is AVAILABLE, station shows 1 of 1 available.
+2. `reservePowerBank(77,1)`: `findAvailable(1)` returns 501, a reservation is enqueued, 501 becomes
+   RESERVED, availability 0.
+3. `startRental(77,501)`: an ActiveRentalList node is created, the reservation leaves the queue, 501
+   becomes RENTED.
+4. `returnPowerBank(77,501,1)`: the record completes with cost, leaves the active list, is appended to
+   RentalHistoryList, 501 becomes RETURNED_PENDING_REVIEW.
+5. `reviewReturnedPowerBank(501,true)`: 501 returns to AVAILABLE, availability 1, and the waiting-list
+   hook runs.
+
+Every transition is validated against the status machine before it is applied.
